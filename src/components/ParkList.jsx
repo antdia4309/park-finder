@@ -6,10 +6,13 @@ import './ParkList.css';
 
 const PAGE = 40;
 
-function ParkRow({ park, saved, onSelect, onToggleFavorite }) {
+function ParkRow({ park, saved, onSelect, onToggleFavorite, onHover }) {
   const status = openStatus(park);
+  // Hovering or tabbing to a row highlights its pin on the map.
+  const highlight = () => onHover(park.slug);
+  const clear = () => onHover(null);
   return (
-    <li>
+    <li onMouseEnter={highlight} onMouseLeave={clear} onFocus={highlight} onBlur={clear}>
       <button type="button" className="park-row" onClick={() => onSelect(park.slug)}>
         <span className="park-swatch" style={{ background: park.color }} aria-hidden="true" />
         <span className="park-row-main">
@@ -31,7 +34,18 @@ function ParkRow({ park, saved, onSelect, onToggleFavorite }) {
   );
 }
 
-function ParkList({ parks, selectedCount, onSelect, onClearFilters, favorites, onToggleFavorite, showSaved }) {
+function ParkList({
+  parks,
+  selectedCount,
+  onSelect,
+  onClearFilters,
+  favorites,
+  onToggleFavorite,
+  showSaved,
+  areaOnly,
+  onShowAllAreas,
+  onHover,
+}) {
   // "Show more" applies to one list of results. When the list changes, start over.
   const [paging, setPaging] = useState({ parks, limit: PAGE });
   const limit = paging.parks === parks ? paging.limit : PAGE;
@@ -41,6 +55,16 @@ function ParkList({ parks, selectedCount, onSelect, onClearFilters, favorites, o
       <section className="park-list empty" aria-live="polite">
         <p>You haven't saved any parks yet.</p>
         <p>Tap the heart next to a park to save it here.</p>
+      </section>
+    );
+  }
+
+  if (!parks.length && areaOnly) {
+    return (
+      <section className="park-list empty" aria-live="polite">
+        <p>No matching parks in this part of the map.</p>
+        <p>Zoom out or move the map to see more.</p>
+        <button type="button" onClick={onShowAllAreas}>Show parks everywhere</button>
       </section>
     );
   }
@@ -61,6 +85,7 @@ function ParkList({ parks, selectedCount, onSelect, onClearFilters, favorites, o
         {parks.length} {showSaved ? 'saved ' : ''}
         {parks.length === 1 ? 'park' : 'parks'}
         {selectedCount ? ' matched' : ''}
+        {areaOnly ? ' in this area' : ''}
       </h2>
       <ol>
         {parks.slice(0, limit).map((p) => (
@@ -70,6 +95,7 @@ function ParkList({ parks, selectedCount, onSelect, onClearFilters, favorites, o
             saved={favorites.includes(p.slug)}
             onSelect={onSelect}
             onToggleFavorite={onToggleFavorite}
+            onHover={onHover}
           />
         ))}
       </ol>

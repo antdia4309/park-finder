@@ -12,6 +12,8 @@ This started as ParkingFinder, a parking reservation app built for a class final
 
 - Activity filters for kids, dogs, walking, water, accessibility, picnics, and sports, which can be combined
 - Nearby parks grouped into numbered clusters when zoomed out
+- "Limit to map view" narrows the list to the parks on screen as you pan and zoom
+- Hovering a park in the list highlights its pin (or its cluster) on the map
 - Save favorite parks (stored in your browser, no account needed)
 - "Open now" badges for parks with posted hours
 - Park photos from Wikimedia Commons, with author and license credit

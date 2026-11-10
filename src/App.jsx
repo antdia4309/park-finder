@@ -7,7 +7,7 @@ import ParkDetails from './components/ParkDetails';
 import ParkMap from './components/ParkMap';
 import WeatherNudge from './components/WeatherNudge';
 import DataStatus from './components/DataStatus';
-import { rankParks } from './utils/parks';
+import { rankParks, withinBounds } from './utils/parks';
 import { readUrlState, buildSearch } from './utils/url';
 import { useFavorites } from './utils/favorites';
 import { useParkData } from './utils/data';
@@ -28,6 +28,9 @@ function App() {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [showSaved, setShowSaved] = useState(false);
+  const [areaOnly, setAreaOnly] = useState(false);
+  const [mapView, setMapView] = useState(null);
+  const [hoveredSlug, setHoveredSlug] = useState(null);
   const { favorites, toggleFavorite } = useFavorites();
   const { status, data, retry } = useParkData();
   const everyPark = data ? data.parks : NO_PARKS;
@@ -36,9 +39,15 @@ function App() {
     () => rankParks(everyPark, { selected, query, userLocation }),
     [everyPark, selected, query, userLocation]
   );
-  const parks = useMemo(
+  // Everything that matches: the map shows all of these.
+  const matching = useMemo(
     () => (showSaved ? ranked.filter((p) => favorites.includes(p.slug)) : ranked),
     [ranked, showSaved, favorites]
+  );
+  // The list can narrow further to what's visible on the map.
+  const listed = useMemo(
+    () => (areaOnly ? withinBounds(matching, mapView) : matching),
+    [matching, areaOnly, mapView]
   );
 
   // A shared link can point at a park that the current filters hide, so look it up across all parks.
@@ -47,8 +56,8 @@ function App() {
     [everyPark, userLocation]
   );
   const activePark =
-    parks.find((p) => p.slug === selectedSlug) || allParks.find((p) => p.slug === selectedSlug) || null;
-  const mapParks = activePark && !parks.includes(activePark) ? [...parks, activePark] : parks;
+    matching.find((p) => p.slug === selectedSlug) || allParks.find((p) => p.slug === selectedSlug) || null;
+  const mapParks = activePark && !matching.includes(activePark) ? [...matching, activePark] : matching;
 
   // Keep the URL in sync. Opening a park adds a history entry so Back returns to the results;
   // filter and search changes just update the current entry.
@@ -93,8 +102,11 @@ function App() {
     setQuery(value);
   };
 
-  const handleSelect = useCallback((id) => setSelectedSlug(id), []);
-  
+  const handleSelect = useCallback((slug) => {
+    setHoveredSlug(null); // The list goes away when a park opens, so no "mouse left" event comes.
+    setSelectedSlug(slug);
+  }, []);
+
   const handleBack = () => setSelectedSlug(null);
 
   // The weather tip's button jumps straight to one activity.
@@ -151,23 +163,28 @@ function App() {
               showSaved={showSaved}
               onToggleSaved={() => setShowSaved((v) => !v)}
               savedCount={favorites.length}
+              areaOnly={areaOnly}
+              onToggleAreaOnly={() => setAreaOnly((v) => !v)}
             />
             {status === 'ready' ? (
               <>
                 <ParkList
-                  parks={parks}
+                  parks={listed}
                   selectedCount={selected.length}
                   onSelect={handleSelect}
                   favorites={favorites}
                   onToggleFavorite={toggleFavorite}
                   showSaved={showSaved}
+                  areaOnly={areaOnly}
+                  onShowAllAreas={() => setAreaOnly(false)}
+                  onHover={setHoveredSlug}
                   onClearFilters={() => {
                     setSelected([]);
                     setQuery('');
                   }}
                 />
                 <Suspense fallback={null}>
-                  <AmenityChart parks={parks} />
+                  <AmenityChart parks={listed} />
                 </Suspense>
               </>
             ) : (
@@ -186,6 +203,8 @@ function App() {
         <ParkMap
           parks={mapParks}
           selectedSlug={activePark ? activePark.slug : null}
+          hoveredSlug={activePark ? null : hoveredSlug}
+          onViewChange={setMapView}
           onSelect={handleSelect}
           userLocation={userLocation}
         />

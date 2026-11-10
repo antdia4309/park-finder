@@ -1,6 +1,14 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 
-vi.mock('./components/ParkMap', () => ({ default: () => null }));
+// The real map needs a browser. This stand-in records the props App gives it,
+// so tests can check what the map would show and pretend the map moved.
+const map = vi.hoisted(() => ({ props: null }));
+vi.mock('./components/ParkMap', () => ({
+  default: (props) => {
+    map.props = props;
+    return null;
+  },
+}));
 vi.mock('./components/AmenityChart', () => ({ default: () => null }));
 
 // Hand the app the real data file instead of downloading it.
@@ -120,4 +128,35 @@ test('a shared park link opens once the data arrives', () => {
   rerender(<App />);
   expect(screen.getByRole('heading', { name: 'Byrd Park' })).toBeInTheDocument();
   expect(window.location.search).toBe('?park=byrd-park');
+});
+
+// Roughly Byrd Park and Maymont, in Richmond's West End.
+const westEnd = { south: 37.53, west: -77.49, north: 37.55, east: -77.47 };
+
+test('Limit to map view narrows the list to what the map shows', () => {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Limit to map view' }));
+  act(() => map.props.onViewChange(westEnd));
+  expect(screen.getByRole('heading', { name: /parks? in this area/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Byrd Park/ })).toBeInTheDocument();
+  // The map still shows every park, so you can see what's just off-screen.
+  expect(map.props.parks.length).toBeGreaterThan(300);
+});
+
+test('panning somewhere empty offers to show parks everywhere', () => {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Limit to map view' }));
+  act(() => map.props.onViewChange({ south: 0, west: 0, north: 0.01, east: 0.01 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show parks everywhere' }));
+  expect(screen.getByRole('heading', { name: /^\d+ parks$/ })).toBeInTheDocument();
+});
+
+test('hovering a park in the list highlights it on the map', () => {
+  render(<App />);
+  searchFor('Byrd');
+  const row = screen.getByRole('button', { name: /^Byrd Park/ }).closest('li');
+  fireEvent.mouseEnter(row);
+  expect(map.props.hoveredSlug).toBe('byrd-park');
+  fireEvent.mouseLeave(row);
+  expect(map.props.hoveredSlug).toBeNull();
 });

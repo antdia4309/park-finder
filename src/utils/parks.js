@@ -162,3 +162,12 @@ function plural(n, one, many) {
 function capitalize(s) {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
+
+// Parks whose marker sits inside a map view, given as { south, west, north, east }.
+// With no view yet (the map hasn't reported one), every park counts.
+export function withinBounds(parks, bounds) {
+  if (!bounds) return parks;
+  return parks.filter(
+    (p) => p.lat >= bounds.south && p.lat <= bounds.north && p.lon >= bounds.west && p.lon <= bounds.east
+  );
+}

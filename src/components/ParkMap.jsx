@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Tooltip, CircleMarker, Polygon, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Tooltip, CircleMarker, Polygon, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 // Adds L.markerClusterGroup. It attaches to Leaflet's global L, so it must come after Leaflet.
 import 'leaflet.markercluster';
@@ -11,16 +11,17 @@ const RICHMOND = [37.5407, -77.436];
 
 // Icons are reused: every park with the same color shares one icon object,
 // instead of building 329 separate ones each time the map updates.
+const SIZES = { normal: 16, hover: 22, active: 26 };
 const iconCache = new Map();
-function markerIcon(color, active) {
-  const key = `${color}-${active}`;
+function markerIcon(color, variant = 'normal') {
+  const key = `${color}-${variant}`;
   if (!iconCache.has(key)) {
-    const size = active ? 26 : 16;
+    const size = SIZES[variant];
     iconCache.set(
       key,
       L.divIcon({
         className: '',
-        html: `<span class="park-pin${active ? ' is-active' : ''}" style="--pin:${color}"></span>`,
+        html: `<span class="park-pin${variant === 'normal' ? '' : ` is-${variant}`}" style="--pin:${color}"></span>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
       })
@@ -60,12 +61,26 @@ function MapFocus({ park, userLocation }) {
   return null;
 }
 
+// Tells the app which area the map is showing, once at the start and after every pan or zoom.
+function MapViewWatcher({ onChange }) {
+  const map = useMapEvents({ moveend: () => onChange(viewOf(map)) });
+  useEffect(() => onChange(viewOf(map)), [map, onChange]);
+  return null;
+}
+
+function viewOf(map) {
+  const b = map.getBounds();
+  return { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() };
+}
+
 // Draws every park except the selected one as a clustered marker. The markers are
 // added in one bulk call, which lets the cluster plugin spread the work out instead
 // of recalculating after each of the 300+ markers.
-function ParkMarkers({ parks, selectedSlug, onSelect }) {
+function ParkMarkers({ parks, selectedSlug, hoveredSlug, onSelect }) {
   const map = useMap();
   const groupRef = useRef(null);
+  // Each park's marker by slug, so the list can highlight one on hover.
+  const markersRef = useRef(new Map());
 
   // Clicks always call the latest onSelect without rebuilding every marker.
   const onSelectRef = useRef(onSelect);
@@ -89,25 +104,44 @@ function ParkMarkers({ parks, selectedSlug, onSelect }) {
   // Replace the markers whenever the matching parks change.
   useEffect(() => {
     const group = groupRef.current;
+    const markers = new Map();
+    for (const p of parks) {
+      if (p.slug === selectedSlug) continue;
+      const marker = L.marker([p.lat, p.lon], {
+        icon: markerIcon(p.color),
+        keyboard: false,
+        // The browser's built-in hover label; much lighter than a tooltip per park.
+        title: p.name,
+      }).on('click', () => onSelectRef.current(p.slug));
+      markers.set(p.slug, { marker, color: p.color });
+    }
     group.clearLayers();
-    group.addLayers(
-      parks
-        .filter((p) => p.slug !== selectedSlug)
-        .map((p) =>
-          L.marker([p.lat, p.lon], {
-            icon: markerIcon(p.color, false),
-            keyboard: false,
-            // The browser's built-in hover label; much lighter than a tooltip per park.
-            title: p.name,
-          }).on('click', () => onSelectRef.current(p.slug))
-        )
-    );
+    group.addLayers([...markers.values()].map((m) => m.marker));
+    markersRef.current = markers;
   }, [parks, selectedSlug]);
+
+  // Highlight the park being hovered in the list. If its pin is grouped into a
+  // cluster, light up the cluster instead. Undo it when the hover moves on.
+  useEffect(() => {
+    const group = groupRef.current;
+    const entry = markersRef.current.get(hoveredSlug);
+    if (!group || !entry) return undefined;
+    const { marker, color } = entry;
+    const shown = group.getVisibleParent(marker); // the pin, its cluster, or null if off-screen
+    if (!shown) return undefined;
+    if (shown === marker) {
+      marker.setIcon(markerIcon(color, 'hover')).setZIndexOffset(500);
+      return () => marker.setIcon(markerIcon(color)).setZIndexOffset(0);
+    }
+    const el = shown.getElement();
+    el?.classList.add('is-hovered');
+    return () => el?.classList.remove('is-hovered');
+  }, [hoveredSlug, parks, selectedSlug]);
 
   return null;
 }
 
-function ParkMap({ parks, selectedSlug, onSelect, userLocation }) {
+function ParkMap({ parks, selectedSlug, hoveredSlug, onSelect, onViewChange, userLocation }) {
   const selected = parks.find((p) => p.slug === selectedSlug) || null;
 
   return (
@@ -127,12 +161,12 @@ function ParkMap({ parks, selectedSlug, onSelect, userLocation }) {
           />
         )}
         {/* The selected park is drawn separately, outside the clusters, so it's never hidden inside one. */}
-        <ParkMarkers parks={parks} selectedSlug={selectedSlug} onSelect={onSelect} />
+        <ParkMarkers parks={parks} selectedSlug={selectedSlug} hoveredSlug={hoveredSlug} onSelect={onSelect} />
         {selected && (
           <Marker
             key={`selected-${selected.slug}`}
             position={[selected.lat, selected.lon]}
-            icon={markerIcon(selected.color, true)}
+            icon={markerIcon(selected.color, 'active')}
             zIndexOffset={1000}
             keyboard={false}
           >
@@ -149,6 +183,7 @@ function ParkMap({ parks, selectedSlug, onSelect, userLocation }) {
           </CircleMarker>
         )}
         <MapFocus park={selected} userLocation={userLocation} />
+        {onViewChange && <MapViewWatcher onChange={onViewChange} />}
       </MapContainer>
     </div>
   );

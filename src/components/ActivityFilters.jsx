@@ -14,6 +14,8 @@ function ActivityFilters({
   showSaved,
   onToggleSaved,
   savedCount,
+  areaOnly,
+  onToggleAreaOnly,
 }) {
   return (
     <section className="filters" aria-label="Search parks">
@@ -60,6 +62,14 @@ function ActivityFilters({
           onClick={onToggleSaved}
         >
           Saved parks{savedCount ? ` (${savedCount})` : ''}
+        </button>
+        <button
+          type="button"
+          className={`locate area-toggle ${areaOnly ? 'is-on' : ''}`}
+          aria-pressed={areaOnly}
+          onClick={onToggleAreaOnly}
+        >
+          Limit to map view
         </button>
       </div>
       {locationError && <p className="filter-error" role="alert">{locationError}</p>}

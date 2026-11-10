@@ -129,3 +129,8 @@
   background: #C2412D;
   border-color: #C2412D;
 }
+
+.area-toggle.is-on {
+  color: #fff;
+  background: var(--canopy);
+}
